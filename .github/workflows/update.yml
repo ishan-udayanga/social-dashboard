@@ -1,0 +1,44 @@
+name: Update the dashboard
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write # keeps the schedule on: GitHub stops it after 60 quiet days
+concurrency:
+  group: dashboard
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the numbers and lock the page
+        id: collect
+        run: python3 collect.py
+        env:
+          DASHBOARD_KEYS: ${{ secrets.DASHBOARD_KEYS }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        id: deploy
+      - name: Keep the schedule on
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Ask for a new sign-in
+        if: steps.collect.outputs.reconnect != '0'
+        run: |
+          echo "The page was updated, but an account needs to be connected again."
+          exit 1
